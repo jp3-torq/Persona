@@ -28,7 +28,14 @@ def prepare(office, projects, folder_url):
     instructions = instructions.replace('# Persona: scoped Dot handoff', '# Persona: cloud-only Dot handoff')
     instructions = instructions.replace('Read only the projects below.',
         'Read this document using your cloud SharePoint connection. Do not request local computer access or use local filesystem paths. Read only the projects below.')
-    receipt = json.loads(instructions.split('## Return this receipt\n\n', 1)[1])
+    instructions = instructions.replace('change connected files','modify existing files')
+    identity = json.loads(instructions.split('## Return this receipt\n\n',1)[1])
+    instructions = instructions.replace('## Return this receipt', (
+        'If authorized to write to this folder, create Response-' + identity['handshake_id']
+        + '.json alongside the brief with two fields: receipt (the object below) and updates (an array, empty if none). '
+        'Each update needs id (stable source event ID), project_id, summary and evidence. Optional kind is progress, task, commitment or decision. '
+        'Otherwise return this same JSON through the assistant. Never change existing files or sharing.\n\n## Return this receipt'))
+    receipt = identity
     digest = hashlib.sha256(instructions.encode('utf-8')).hexdigest()
     with office.db() as db:
         tables(db)
@@ -53,6 +60,11 @@ def bind(office, data):
             raise ValueError('The fetched cloud file does not match the prepared handoff. Do not send it to Dot.')
         if urlsplit(url).hostname != urlsplit(row['folder_url']).hostname:
             raise ValueError('The cloud file must belong to the selected SharePoint hostname.')
+        folder = unquote(urlsplit(row['folder_url']).path).rstrip('/')
+        path = unquote(urlsplit(url).path)
+        if (not folder or path.rpartition('/')[0] != folder or not path.rpartition('/')[2]
+                or any(k in ('.','..') for k in path.split('/')) or chr(92) in path):
+            raise ValueError('Use a canonical file URL directly inside the selected folder.')
         live = db.execute('SELECT expires,returned FROM handshakes WHERE id=?',(handoff_id,)).fetchone()
         import time
         if not live or live['returned'] or live['expires'] < time.time():

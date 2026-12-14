@@ -26,7 +26,9 @@ The existing profile, note vault, and task ledger remain compatible and separate
 - Computer History: host plugin provides status; Persona verifies local paths and metadata. Import selected evidence as proposals. No recorder configuration changes and no bulk raw-event ingestion.
 - Dot: scoped brief plus expiring challenge and receipt. Reader identity is unverified. The host uploads a scoped document to the selected cloud folder and verifies its readback before giving Dot the cloud URL. It is not a public Dot OAuth connector.
 - Site: a deterministic template projection saved after relevant CLI changes. Only project name, room, status, outcome and explicitly configured coworker links appear. Notes, next actions, source links, activity, tokens and evidence do not.
-- Coworkers: explicit HTTPS profile links. No automatic enterprise directory, shared permissions, live activity, or coworker search has been implemented.
+- Coworkers: validate an explicitly supplied directory of exported profiles, then import only approved HTTPS links.
+- Cloud replication: v2 JSON, fixed room scope, optimistic version checks, readback, transactional recovery and locally retained private fields.
+- Discovery: approved Graph or GitHub feeds and normalized host events enter a durable review queue. Optional polling runs in the foreground. See [Operations](OPERATIONS.md).
 
 ## What is not established by this package
 

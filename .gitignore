@@ -16,5 +16,10 @@ vault/
 connections.json
 connections.lock
 dot-handoff.md
+Persona.json
+Persona-QA-*.json
+Brief-*.md
+Response-*.json
+incoming/
 site-config.json
 *backup*.json

@@ -19,6 +19,9 @@ import zipfile
 FILES = (
     '.gitignore', 'AGENTS.md', 'README.md',
     'initialize.py', 'tasks.py', 'today.py', 'office_store.py', 'connections.py',
+    'cloud_workspace.py', 'work_engine.py', 'office_profiles.py', 'sources.py', 'operations.py',
+    'test_cloud_workspace.py', 'test_work_engine.py', 'test_office_profiles.py', 'test_acceptance.py',
+    'docs/OPERATIONS.md', 'install.py',
     'persona.py', 'setup_flow.py', 'dot_cloud.py', 'work_site.py', 'release_package.py',
     'assistant/SKILL.md', 'docs/ARCHITECTURE.md', 'docs/CONNECTIONS.md', 'docs/VERIFICATION.md',
     'web/site.html', 'test_initialize.py', 'test_tasks.py', 'test_connections.py',

@@ -12,6 +12,7 @@ from pathlib import Path
 from urllib.parse import urlsplit, parse_qs
 from initialize import private_path
 from office_store import string, now
+from office_profiles import validate_style
 
 TEMPLATE = Path(__file__).resolve().parent/'web/site.html'
 
@@ -44,7 +45,40 @@ def site_html(office):
         return row['html']
 
 
-def build(office, project_ids=None, coworkers=None, template=None):
+def render(template_path, *, name, title, selected, coworkers, style, shared=False):
+    import re
+    if not template_path.is_file() or template_path.stat().st_size > 2_000_000:
+        raise ValueError('Choose an HTML template smaller than 2 MB.')
+    page = template_path.read_text(encoding='utf-8')
+    esc = html.escape
+    cards = ''.join(
+        '<article class="project"><div class="project-top"><span>%s</span>'
+        '<span class="status">%s</span></div><h2>%s</h2><p>%s</p></article>' %
+        (esc(p.get('room', '')), esc(p['status'].capitalize()), esc(p['name']), esc(p['outcome']))
+        for p in selected)
+    links = ''.join(
+        '<a class="person" href="%s" target="_blank" rel="noopener noreferrer">'
+        '<span class="avatar">%s</span><span><strong>%s</strong><small>%s</small></span>'
+        '<span class="visit">View profile</span></a>' %
+        (esc(p['url'], quote=True), esc(p['name'][:1].upper()), esc(p['name']), esc(p['role']))
+        for p in coworkers)
+    intro = style['introduction']
+    if shared:
+        page = re.sub(r'<!--local-->.*?<!--/local-->', '', page, flags=re.S)
+    elif not intro:
+        intro = 'A view of my work and the people working alongside me.'
+    values = dict(title=esc(title), name=esc(name), introduction=esc(intro),
+                  theme=style['theme'], layout=style['layout'],
+                  projects=cards or ('<p class="empty">No projects shared.</p>' if shared else
+                                     '<p class="empty">Choose the work you want to show with your assistant.</p>'),
+                  coworkers=links or '<p class="empty">Add coworkers’ approved profile links with your assistant.</p>',
+                  updated=esc(now()[:10]), count=str(len(selected)),
+                  project_label='project' if len(selected)==1 else 'projects')
+    # Do not interpret template syntax embedded in project titles or display names.
+    return re.sub(r'\{\{(\w+)\}\}', lambda m: values.get(m.group(1),m.group(0)), page)
+
+
+def build(office, project_ids=None, coworkers=None, template=None, *, style=None, add_coworkers=None):
     # The local server reads the committed HTML from the same DB as the records.
     # Configuration and visible site change in a single serialized transaction.
     with office.db() as db:
@@ -54,6 +88,13 @@ def build(office, project_ids=None, coworkers=None, template=None):
         config = json.loads(saved['config']) if saved else dict(project_ids=[], coworkers=[], template=str(TEMPLATE))
         if project_ids is not None: config['project_ids'] = project_ids
         if coworkers is not None: config['coworkers'] = coworkers
+        if add_coworkers is not None:
+            current = {person['url']: person for person in config['coworkers']}
+            current.update({person['url']: person for person in add_coworkers})
+            config['coworkers'] = list(current.values())
+        if style is not None:
+            validate_style(style)
+        config['style'] = validate_style({**config.get('style', {}), **(style or {})})
         if template is not None: config['template'] = str(template.expanduser().resolve())
         if not isinstance(config['project_ids'], list) or not isinstance(config['coworkers'], list) or len(config['coworkers']) > 100:
             raise ValueError('Select projects and at most 100 coworker links.')
@@ -61,7 +102,7 @@ def build(office, project_ids=None, coworkers=None, template=None):
         state = {'revision': row['revision']}
         workspace = json.loads(row['data'])
         rows = {p['id']: p for p in workspace['projects']}
-        if any(k not in rows for k in config['project_ids']):
+        if any(not isinstance(k, str) or k not in rows for k in config['project_ids']):
             raise ValueError('A selected site project no longer exists. Update the site selection.')
         selected = [rows[k] for k in dict.fromkeys(config['project_ids'])]
         coworkers_clean = []
@@ -76,22 +117,9 @@ def build(office, project_ids=None, coworkers=None, template=None):
                 raise ValueError('Coworker profiles need HTTPS URLs without credentials.')
             coworkers_clean.append(dict(name=name, role=role, url=url))
         config['coworkers'] = coworkers_clean
-        esc = html.escape
-        project_html = ''.join('<article class="project"><div class="project-top"><span>%s</span><span class="status">%s</span></div><h2>%s</h2><p>%s</p></article>' %
-            (esc(p['room']), esc(p['status'].capitalize()), esc(p['name']), esc(p['outcome'])) for p in selected)
-        coworker_html = ''.join('<a class="person" href="%s" target="_blank" rel="noopener noreferrer"><span class="avatar">%s</span><span><strong>%s</strong><small>%s</small></span><span class="visit">View profile</span></a>' %
-            (esc(p['url'],quote=True),esc(p['name'][:1].upper()),esc(p['name']),esc(p['role'])) for p in coworkers_clean)
-        values = dict(title=esc(workspace['profile']['office_name'] or 'My work'), name=esc(workspace['profile']['name'] or 'Your name'),
-                      projects=project_html or '<p class="empty">Choose the work you want to show with your assistant.</p>',
-                      coworkers=coworker_html or '<p class="empty">Add coworkers’ approved profile links with your assistant.</p>',
-                      updated=esc(now()), count=str(len(selected)))
-        template_path = Path(config['template'])
-        if not template_path.is_file() or template_path.stat().st_size > 2_000_000:
-            raise ValueError('Choose an HTML template smaller than 2 MB.')
-        page = template_path.read_text(encoding='utf-8')
-        # Single pass: project data containing template syntax stays literal data.
-        import re
-        page = re.sub(r'\{\{(title|name|projects|coworkers|updated|count)\}\}', lambda m: values[m.group(1)], page)
+        page = render(Path(config['template']), name=workspace['profile']['name'] or 'Your name',
+                      title=workspace['profile']['office_name'] or 'My work',
+                      selected=selected, coworkers=coworkers_clean, style=config['style'])
         db.execute('INSERT OR REPLACE INTO site_publication VALUES(1,?,?,?)', (json.dumps(config), page, state['revision']))
     result = dict(selected_projects=len(selected), coworker_links=len(coworkers_clean),
                   revision=state['revision'], visibility='local only', published=False,

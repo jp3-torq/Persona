@@ -4,6 +4,8 @@ Persona runs through your assistant. No connection is required merely to record 
 
 Run all examples from the Persona checkout. Input JSON belongs outside the checkout. `--input -` can read a JSON object from stdin without putting credentials in command arguments. Never paste access or refresh tokens into chat.
 
+See [Operations](OPERATIONS.md) for cloud workspace readback, direct Graph writes, scoped source collection, maintenance, and combined Dot responses. The legacy folder adapters described here check access only.
+
 ## SharePoint: use the assistant’s cloud connector
 
 This is the first choice when SharePoint is already connected to the assistant. Select a folder in your own SharePoint or OneDrive account. The assistant resolves its canonical folder URL and lists only that folder’s immediate metadata. A sharing link may need resolution before it can be listed; do not guess a different folder or broaden scope.

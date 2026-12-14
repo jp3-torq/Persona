@@ -193,6 +193,13 @@ class Office:
             raise ValueError('A revision is required.')
         with self.db() as db:
             db.execute('BEGIN IMMEDIATE')
+            if db.execute("SELECT 1 FROM sqlite_master WHERE name='work_events' AND type='table'").fetchone():
+                if any(row[0] not in clean['rooms'] for row in db.execute('SELECT DISTINCT room FROM work_events')):
+                    raise Conflict('A room with work records cannot be removed.')
+            if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='cloud_base'").fetchone():
+                binding = db.execute('SELECT rooms FROM cloud_base WHERE id=1').fetchone()
+                if binding and not set(json.loads(binding[0])).issubset(clean['rooms']):
+                    raise Conflict('A bound cloud room cannot be removed. Use a separate workspace for a new scope.')
             result = db.execute('UPDATE workspace SET data=?,revision=revision+1 WHERE id=1 AND revision=?',
                                 (json.dumps(clean), revision))
             if result.rowcount != 1:
@@ -216,6 +223,8 @@ class Office:
                           inbox=[dict(x) for x in db.execute('SELECT * FROM inbox ORDER BY created,id')],
                           handshakes=[dict(x) for x in db.execute('SELECT * FROM handshakes ORDER BY expires,id')],
                           site_config=None, setup_progress=None, dot_cloud=[])
+            from work_engine import export_work
+            backup['work'] = export_work(db, backup['workspace']['rooms'])
             if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='site_publication'").fetchone():
                 site = db.execute('SELECT config FROM site_publication WHERE id=1').fetchone()
                 if site:
@@ -319,6 +328,10 @@ class Office:
             db.execute('UPDATE workspace SET data=?,revision=? WHERE id=1', (json.dumps(workspace), revision))
             for table, columns in specs.items():
                 db.executemany('INSERT INTO ' + table + '(' + ','.join(columns) + ') VALUES(' + ','.join('?' for _ in columns) + ')', records[table])
+            from work_engine import export_work, restore_work
+            if export_work(db,blank()['rooms']):
+                raise Conflict('Restore requires a workspace without work records.')
+            restore_work(db,workspace['rooms'],data.get('work',[]),workspace)
             if progress is not None:
                 db.execute('CREATE TABLE IF NOT EXISTS setup_progress (id INTEGER PRIMARY KEY CHECK(id=1), revision INTEGER NOT NULL, data TEXT NOT NULL)')
                 db.execute('INSERT OR REPLACE INTO setup_progress VALUES(1,?,?)', (progress['revision'], json.dumps(progress['data'])))
@@ -339,7 +352,7 @@ class Office:
         if not isinstance(value, dict) or set(value) != {'decisions', 'reviewed_token', 'reviewed_at'}:
             raise ValueError('Invalid setup progress fields in backup.')
         choices = value['decisions']
-        steps = ('jobs', 'projects', 'sharepoint', 'computer_history', 'dot', 'site', 'coworkers')
+        steps = ('jobs', 'projects', 'sharepoint', 'sources', 'computer_history', 'dot', 'site', 'coworkers')
         if not isinstance(choices, dict) or any(key not in steps for key in choices):
             raise ValueError('Invalid deferred setup step in backup.')
         clean = {}

@@ -6,7 +6,7 @@ from connections import Connections
 from dot_cloud import status as dot_status
 from work_site import site_config
 
-ORDER = ('sharepoint','identity','jobs','projects','computer_history','dot','site','coworkers')
+ORDER = ('sharepoint','identity','jobs','projects','sources','computer_history','dot','site','coworkers')
 GUIDANCE = {
     'identity': dict(question='What should I call you, what do you do, and what should Persona help you keep track of?',
                      why='Use your answers to shape the private system.', command='save', fields=['profile.name','profile.role','profile.goal']),
@@ -15,9 +15,12 @@ GUIDANCE = {
     'projects': dict(question='Which projects should Persona manage? What outcome and next action belong to each?',
                      why='Reuse existing projects and keep their status grounded in evidence.', command='project add/update', fields=['name','job_id','room','outcome','status','owner','next_action','due','links']),
     'sharepoint': dict(question='Which private SharePoint or OneDrive folder should hold your Persona workspace for you and Dot?',
-                       why='Your assistant saves Persona.json here and verifies it through the cloud connector. Choose defer for local-only setup.', command='connections sharepoint connect_host',
+                       why='Your assistant saves Persona.json here and verifies it through the cloud connector. Choose defer for local-only setup.', command='cloud pull or cloud push --room ROOM (or cloud prepare then verify via host)',
                        alternatives=['existing assistant cloud connector','direct Microsoft sign-in','local synced copy','not now'],
-                       prerequisite='The assistant must list the exact selected folder and record a fresh result.'),
+                       prerequisite='Verify the actual scoped workspace by cloud readback. A folder listing alone is insufficient.'),
+    'sources': dict(question='Which sources should propose work, and which rooms may each use?',
+                    why='Enable only approved rooms. A configured source still needs a successful read.',
+                    command='work configure',fields=['sources','interval_seconds']),
     'computer_history': dict(question='Would you like relevant Computer History context? If so, let the assistant check its status without changing recording settings.',
                              why='Use selected activity as leads, not proof of completed work.', command='connections computer_history connect',
                              prerequisite='Fresh desktop plugin status and matching accessible metadata. No raw activity is copied.'),
@@ -54,11 +57,20 @@ def status(office):
     state=office.state(); workspace=state['workspace']; profile=workspace['profile']
     connections=Connections(office.home).public_status()
     dot=dot_status(office); config=site_config(office)
+    import cloud_workspace
+    cloud = cloud_workspace.status(office)
+    from work_engine import run
+    grants = run(office,'status',{})['sources']
+    workspace_verified = cloud.get('verified') and cloud.get('transport') in ('graph','host')
+    if cloud.get('transport')=='host':
+        current_folder = connections['sharepoint'].get('folder_url','').rstrip('/')
+        workspace_verified = workspace_verified and bool(current_folder) and cloud.get('destination')=='host:'+current_folder
     readiness={
         'identity':all(profile[k] for k in ('name','role','goal')),
         'jobs':bool(workspace['jobs']) and all(j['responsibilities'] and j['success'] for j in workspace['jobs']),
         'projects':bool(workspace['projects']) and all(p['outcome'] and (p['next_action'] or p['status'] in ('done','archived')) for p in workspace['projects']),
-        'sharepoint': connections['sharepoint']['status'] in ('local_folder_verified','read_verified','host_read_reported') and not connections['sharepoint'].get('report_stale',False),
+        'sharepoint': bool(workspace_verified and not cloud.get('dirty')),
+        'sources': bool(grants),
         'computer_history': connections['computer_history']['status']=='local_metadata_verified' and not connections['computer_history'].get('report_stale',True),
         'dot':dot['status']=='handoff_returned',
         'site':bool(profile['office_name']) and bool(config),
@@ -69,12 +81,12 @@ def status(office):
         decision=progress['decisions'].get(step)
         # A deferral never erases factual verification or declares a connection.
         disposition='satisfied' if readiness[step] else 'deferred' if decision else 'pending'
-        checks.append(dict(step=step,status=disposition,verified=bool(readiness[step]),decision=decision,**GUIDANCE[step]))
+        checks.append(dict(step=step,status=disposition,verified=bool(readiness[step] and step!='sources'),decision=decision,**GUIDANCE[step]))
     missing=[c for c in checks if c['status']=='pending']
     evidence={k:{field:v for field,v in entry.items() if field not in ('verification_age_seconds','user_code','verification_uri','interval')}
               for k,entry in connections.items()}
     fingerprint=dict(workspace={k:v for k,v in workspace.items() if k not in ('setup_step','setup_complete')},
-                     connections=evidence,dot=dot,site=config,decisions=progress['decisions'])
+                     sources=grants,cloud=cloud,connections=evidence,dot=dot,site=config,decisions=progress['decisions'])
     token=_digest(fingerprint)
     reviewed=not missing and progress.get('reviewed_token')==token
     return dict(setup_revision=progress_revision,workspace_revision=state['revision'],
@@ -83,7 +95,7 @@ def status(office):
                 review_token=token,reviewed_at=progress.get('reviewed_at') if reviewed else None,
                 deferred=[c['step'] for c in checks if c['status']=='deferred'],
                 all_connections_checked=all(readiness[k] for k in ('sharepoint','computer_history','dot')),
-                connections=connections,dot=dot,site=config,
+                sources=grants,cloud=cloud,connections=connections,dot=dot,site=config,
                 note='Reviewing setup is not proof that deferred integrations work. No background monitoring or publication is enabled.')
 
 

@@ -33,16 +33,6 @@ def write_private(path, value):
         f.write(value)
 
 
-def cloud_document(state):
-    doc = state['workspace']
-    data = dict(format='persona-workspace-v1', revision=state['revision'],
-                dot='Use this cloud workspace only. Return proposed updates with project ID, summary and evidence for review. Do not edit the workspace directly.',
-                profile=doc['profile'], jobs=doc['jobs'], rooms=doc['rooms'],
-                projects=[{k:p[k] for k in ('id','name','job_id','room','outcome','status','next_action','owner','due')}
-                          for p in doc['projects']])
-    return json.dumps(data, indent=2, ensure_ascii=False) + '\n'
-
-
 def interview(office):
     state = office.state()
     doc = state['workspace']
@@ -90,9 +80,8 @@ def main(argv=None):
     parser.add_argument('--home', type=Path, default=Path.home()/'.persona')
     sub = parser.add_subparsers(dest='cmd', required=True)
     sub.add_parser('status')
-    cloud = sub.add_parser('cloud')
-    cloud.add_argument('action', choices=['prepare','verify'])
-    cloud.add_argument('--input')
+    from operations import register, execute
+    register(sub)
     sub.add_parser('interview')
     sub.add_parser('schema')
     setup = sub.add_parser('setup-flow'); setup.add_argument('action', choices=['status','defer','revisit','finish']); setup.add_argument('--step'); setup.add_argument('--reason', default=''); setup.add_argument('--revision', type=int); setup.add_argument('--review-token')
@@ -109,29 +98,19 @@ def main(argv=None):
     restore = sub.add_parser('restore'); restore.add_argument('--input', required=True)
     review = sub.add_parser('review'); review.add_argument('--id', required=True); review.add_argument('--decision', choices=['accepted','dismissed'], required=True)
     site = sub.add_parser('site'); site.add_argument('action', choices=['build','serve']); site.add_argument('--project', action='append'); site.add_argument('--coworkers'); site.add_argument('--port', type=int, default=8765); site.add_argument('--template', type=Path)
+    site.add_argument('--clear-projects',action='store_true')
     backup = sub.add_parser('backup'); backup.add_argument('--output', type=Path, required=True)
     args = parser.parse_args(argv)
     try:
         office = Office(args.home)
         state = office.state()
         if args.cmd == 'status':
-            result = dict(home=str(office.home), **state, connections=Connections(office.home).public_status())
-        elif args.cmd == 'cloud':
-            folder = Connections(office.home).public_status()['sharepoint'].get('folder_url')
-            if not folder:
-                raise ValueError('Connect your selected cloud folder first.')
-            payload = cloud_document(state)
-            result = dict(folder=folder, revision=state['revision'], file='Persona.json')
-            if args.action == 'prepare':
-                path = office.home/'Persona.json'
-                write_private(path, payload)
-                result.update(staging_path=str(path), uploaded=False)
-            else:
-                if not args.input or Path(args.input).resolve() == (office.home/'Persona.json').resolve():
-                    raise ValueError('Supply a separate download from the cloud folder.')
-                if Path(args.input).read_bytes() != payload.encode('utf-8'):
-                    raise ValueError('Cloud copy differs. Reconcile changes before writing.')
-                result.update(download_matches=True)
+            from cloud_workspace import status as cloud_status
+            from work_engine import run
+            result = dict(home=str(office.home), **state, connections=Connections(office.home).public_status(),
+                          cloud=cloud_status(office), work=run(office,'status',{}))
+        elif args.cmd in ('cloud','profiles','work','exchange','maintain'):
+            result = execute(office,args)
         elif args.cmd == 'setup-flow':
             import setup_flow
             if args.action == 'status': result = setup_flow.status(office)
@@ -191,7 +170,7 @@ def main(argv=None):
                 config = backup['site_config']
                 try:
                     if not isinstance(config, dict): raise ValueError('Invalid site configuration in backup.')
-                    result['site'] = build(office, config.get('project_ids', []), config.get('coworkers', []), TEMPLATE)
+                    result['site'] = build(office, config.get('project_ids', []), config.get('coworkers', []), TEMPLATE, style=config.get('style'))
                     result['site']['note'] = 'Restored with the default template. Reapply any custom design separately.'
                 except (ValueError, OSError, TypeError) as exc:
                     result['site'] = dict(updated=False, error=str(exc), note='Office records restored; site must be configured separately.')
@@ -201,7 +180,8 @@ def main(argv=None):
             from work_site import build, serve
             if args.action == 'serve':
                 serve(office, args.port); return 0
-            result = build(office, args.project, read_input(args.coworkers) if args.coworkers else None, args.template)
+            if args.clear_projects and args.project: raise ValueError('Select or clear projects, not both.')
+            result = build(office, [] if args.clear_projects else args.project, read_input(args.coworkers) if args.coworkers else None, args.template)
         elif args.cmd == 'backup':
             output = args.output.expanduser().resolve()
             if office.home == output or office.home in output.parents:
@@ -218,7 +198,7 @@ def main(argv=None):
         else:
             raise ValueError('Unknown command.')
         from work_site import site_config
-        if args.cmd in ('save','project','job','room','review','interview') and site_config(office):
+        if (args.cmd in ('save','project','job','room','review','interview') or (args.cmd=='work' and args.action=='review')) and site_config(office):
             from work_site import build
             try:
                 result['site'] = build(office)

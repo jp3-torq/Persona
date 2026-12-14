@@ -4,6 +4,12 @@ A private system that works with you, behind the scenes.
 
 Persona lives in your existing assistant. It learns about your jobs and projects through a guided conversation, keeps a Dot-readable workspace in your private SharePoint or OneDrive folder, connects selected sources, and maintains an optional custom site showing your work and coworkers’ profile links. **There is no separate Persona app or setup dashboard.**
 
+## What ships in v2
+
+The private cloud document is portable across clean installations. The assistant can collect scoped leads, maintain a review queue, reconnect a new device, exchange project briefs with Dot, and build an optional office with approved coworker profiles. Work proposals need review. Cloud service access always depends on the account you connect.
+
+See the [operating guide](docs/OPERATIONS.md) for setup, recovery, conflict handling, approved feeds, polling, privacy boundaries and upgrades. Run `python3 -B -m unittest -v test_acceptance` to try the fictional two-device workflow without signing in.
+
 ## Start with your assistant
 
 Requirements: Python 3.9+ on macOS or Linux; an assistant that can read this checkout and run local commands. No Python packages are required. Connections require your own accounts and permissions.
@@ -22,7 +28,7 @@ From this checkout, give your assistant this instruction:
 
 > Read `assistant/SKILL.md` and help me set up Persona. Start with my private cloud folder and verify Persona.json. Interview me about my jobs, responsibilities, and projects in short steps. Reuse what I have already told you. Explain how to connect my SharePoint files, Dot, and Computer History, and test each connection I choose. Keep my records private. Then help me choose what to show on my own custom work site and which coworkers' profiles to include. Do not publish anything or enable monitoring without my request.
 
-The assistant can use the skill from the checkout. Installing it into an agent's skill directory is optional and depends on that host. A cloud-only assistant requires a supported local-computer connection or a user relay; the package does not grant computer access.
+The assistant can use the skill from the checkout. Installing it into an agent's skill directory is optional and depends on that host. The CLI runs on a trusted Python host. Dot only needs its cloud SharePoint connection.
 
 For a terminal fallback:
 
@@ -34,7 +40,7 @@ Answers are saved between interview steps. The assistant then guides the connect
 
 ## What setup covers
 
-1. Your name, role, goals, preferences, and context boundaries.
+1. A private cloud folder with a verified readback, or an explicit local-only choice. Your name, role, goals, preferences, and context boundaries.
 2. Your jobs and ongoing responsibilities.
 3. Your projects: outcomes, status, next actions, owners, dates, and sources.
 4. SharePoint, Dot, and Computer History: what each can do, the exact scope you choose, and what has actually been verified.
@@ -45,7 +51,7 @@ Setup resumes from its saved checklist. `setup-flow status` gives the next quest
 
 ## Private storage and work management
 
-The assistant maintains `Persona.json` in your selected cloud folder. It includes profile, roles, rooms and project summaries. Dot can read it through SharePoint and propose updates. The assistant uploads and verifies changes during sessions. There is no continuous sync. The terminal interview alone is local. Persona keeps its working copy and private records in `~/.persona`, outside this repository. Use `--home /absolute/private/path` before a command for another workspace. Files are unencrypted and owner-only; use separate OS accounts for different people. Room labels organize work and are not access controls.
+The assistant maintains `Persona.json` in your selected cloud folder. It includes the profile, selected roles and projects, work records, evidence and scoped site settings. Dot can read it through SharePoint and propose updates. The assistant uploads and verifies changes during sessions. Optional Graph maintenance runs on demand or while the foreground watcher is running. The terminal interview alone is local. Persona keeps its working copy and private records in `~/.persona`, outside this repository. Use `--home /absolute/private/path` before a command for another workspace. Files are unencrypted and owner-only; use separate OS accounts for different people. Room labels organize work and are not access controls.
 
 ```sh
 python3 persona.py setup-flow status

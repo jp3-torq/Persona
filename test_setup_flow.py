@@ -17,16 +17,6 @@ class SetupTests(unittest.TestCase):
         doc['profile'].update(name='Alex',role='Designer',goal='Track outcomes',office_name='My work')
         self.office.save(doc,state['revision'])
 
-    def test_cloud_scope(self):
-        from persona import cloud_document
-        import json
-        self.identity()
-        state=self.office.state()
-        state['workspace']['projects']=[dict.fromkeys(('id','name','job_id','room','outcome','status','next_action','owner','due'),'visible') | {'notes':'private','links':['private'],'evidence':'private'}]
-        payload=cloud_document(state)
-        self.assertNotIn('private',payload)
-        self.assertEqual(json.loads(payload)['projects'][0]['id'],'visible')
-
     def test_resumes_from_existing_records(self):
         self.assertEqual(status(self.office)['next_question']['step'],'sharepoint')
         decide(self.office,'sharepoint','defer','Local only',0)
@@ -56,7 +46,7 @@ class SetupTests(unittest.TestCase):
 
     def test_readback_distinguishes_deferred_integrations_and_invalidates_on_change(self):
         self.identity();s=status(self.office)
-        for step in ('jobs','projects','sharepoint','computer_history','dot','site','coworkers'):
+        for step in ('jobs','projects','sharepoint','sources','computer_history','dot','site','coworkers'):
             s=decide(self.office,step,'defer','User chose to configure later',s['setup_revision'])
         self.assertEqual(s['state'],'ready_for_readback')
         with self.assertRaises(Conflict):finish(self.office,'wrong',s['setup_revision'])
