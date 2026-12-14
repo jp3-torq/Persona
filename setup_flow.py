@@ -6,7 +6,7 @@ from connections import Connections
 from dot_cloud import status as dot_status
 from work_site import site_config
 
-ORDER = ('identity','jobs','projects','sharepoint','computer_history','dot','site','coworkers')
+ORDER = ('sharepoint','identity','jobs','projects','computer_history','dot','site','coworkers')
 GUIDANCE = {
     'identity': dict(question='What should I call you, what do you do, and what should Persona help you keep track of?',
                      why='Use your answers to shape the private system.', command='save', fields=['profile.name','profile.role','profile.goal']),
@@ -14,8 +14,8 @@ GUIDANCE = {
                  why='Separate ongoing responsibilities from bounded projects.', command='job add/update', fields=['title','organization','responsibilities','success']),
     'projects': dict(question='Which projects should Persona manage? What outcome and next action belong to each?',
                      why='Reuse existing projects and keep their status grounded in evidence.', command='project add/update', fields=['name','job_id','room','outcome','status','owner','next_action','due','links']),
-    'sharepoint': dict(question='Which SharePoint or OneDrive folder should Persona use through your assistant’s cloud connection?',
-                       why='Connect only the files you choose. No bulk import is required.', command='connections sharepoint connect_host',
+    'sharepoint': dict(question='Which private SharePoint or OneDrive folder should hold your Persona workspace for you and Dot?',
+                       why='Your assistant saves Persona.json here and verifies it through the cloud connector. Choose defer for local-only setup.', command='connections sharepoint connect_host',
                        alternatives=['existing assistant cloud connector','direct Microsoft sign-in','local synced copy','not now'],
                        prerequisite='The assistant must list the exact selected folder and record a fresh result.'),
     'computer_history': dict(question='Would you like relevant Computer History context? If so, let the assistant check its status without changing recording settings.',

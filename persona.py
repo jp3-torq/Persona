@@ -33,6 +33,16 @@ def write_private(path, value):
         f.write(value)
 
 
+def cloud_document(state):
+    doc = state['workspace']
+    data = dict(format='persona-workspace-v1', revision=state['revision'],
+                dot='Use this cloud workspace only. Return proposed updates with project ID, summary and evidence for review. Do not edit the workspace directly.',
+                profile=doc['profile'], jobs=doc['jobs'], rooms=doc['rooms'],
+                projects=[{k:p[k] for k in ('id','name','job_id','room','outcome','status','next_action','owner','due')}
+                          for p in doc['projects']])
+    return json.dumps(data, indent=2, ensure_ascii=False) + '\n'
+
+
 def interview(office):
     state = office.state()
     doc = state['workspace']
@@ -80,6 +90,9 @@ def main(argv=None):
     parser.add_argument('--home', type=Path, default=Path.home()/'.persona')
     sub = parser.add_subparsers(dest='cmd', required=True)
     sub.add_parser('status')
+    cloud = sub.add_parser('cloud')
+    cloud.add_argument('action', choices=['prepare','verify'])
+    cloud.add_argument('--input')
     sub.add_parser('interview')
     sub.add_parser('schema')
     setup = sub.add_parser('setup-flow'); setup.add_argument('action', choices=['status','defer','revisit','finish']); setup.add_argument('--step'); setup.add_argument('--reason', default=''); setup.add_argument('--revision', type=int); setup.add_argument('--review-token')
@@ -103,6 +116,22 @@ def main(argv=None):
         state = office.state()
         if args.cmd == 'status':
             result = dict(home=str(office.home), **state, connections=Connections(office.home).public_status())
+        elif args.cmd == 'cloud':
+            folder = Connections(office.home).public_status()['sharepoint'].get('folder_url')
+            if not folder:
+                raise ValueError('Connect your selected cloud folder first.')
+            payload = cloud_document(state)
+            result = dict(folder=folder, revision=state['revision'], file='Persona.json')
+            if args.action == 'prepare':
+                path = office.home/'Persona.json'
+                write_private(path, payload)
+                result.update(staging_path=str(path), uploaded=False)
+            else:
+                if not args.input or Path(args.input).resolve() == (office.home/'Persona.json').resolve():
+                    raise ValueError('Supply a separate download from the cloud folder.')
+                if Path(args.input).read_bytes() != payload.encode('utf-8'):
+                    raise ValueError('Cloud copy differs. Reconcile changes before writing.')
+                result.update(download_matches=True)
         elif args.cmd == 'setup-flow':
             import setup_flow
             if args.action == 'status': result = setup_flow.status(office)

@@ -17,7 +17,19 @@ class SetupTests(unittest.TestCase):
         doc['profile'].update(name='Alex',role='Designer',goal='Track outcomes',office_name='My work')
         self.office.save(doc,state['revision'])
 
+    def test_cloud_scope(self):
+        from persona import cloud_document
+        import json
+        self.identity()
+        state=self.office.state()
+        state['workspace']['projects']=[dict.fromkeys(('id','name','job_id','room','outcome','status','next_action','owner','due'),'visible') | {'notes':'private','links':['private'],'evidence':'private'}]
+        payload=cloud_document(state)
+        self.assertNotIn('private',payload)
+        self.assertEqual(json.loads(payload)['projects'][0]['id'],'visible')
+
     def test_resumes_from_existing_records(self):
+        self.assertEqual(status(self.office)['next_question']['step'],'sharepoint')
+        decide(self.office,'sharepoint','defer','Local only',0)
         self.assertEqual(status(self.office)['next_question']['step'],'identity')
         self.identity()
         self.assertEqual(status(Office(self.office.home))['next_question']['step'],'jobs')
@@ -27,11 +39,12 @@ class SetupTests(unittest.TestCase):
         self.assertEqual(status(self.office)['next_question']['step'],'projects')
 
     def test_unconfigured_is_not_deferred_and_revisit_restores_question(self):
+        self.assertEqual(status(self.office)['deferred'],[])
+        decide(self.office,'sharepoint','defer','Local only',0)
         self.identity();s=status(self.office)
-        self.assertEqual(s['deferred'],[])
         s=decide(self.office,'jobs','defer','No recurring role to add yet',s['setup_revision'])
         self.assertIn('jobs',s['deferred'])
-        self.assertEqual(status(Office(self.office.home))['deferred'],['jobs'])
+        self.assertEqual(status(Office(self.office.home))['deferred'],['sharepoint','jobs'])
         s=decide(self.office,'jobs','revisit','',s['setup_revision'])
         self.assertEqual(s['next_question']['step'],'jobs')
         with self.assertRaises(Conflict): decide(self.office,'jobs','defer','Later',0)

@@ -3,6 +3,8 @@
 The assistant is the interface. Persona stores private records and connects selected evidence. The custom work site is a separate, optional projection of those records, where someone can show selected projects and open coworkers' shared profiles.
 
 ```
+Private SharePoint or OneDrive folder (Persona.json) <-> assistant <-> Dot via cloud
+    | host verifies uploaded content
 Conversation / assistant skill
     | interview, explicit changes, reviewed observations
     v
@@ -20,7 +22,7 @@ The existing profile, note vault, and task ledger remain compatible and separate
 
 ## Integration boundaries
 
-- SharePoint: existing host cloud connector, selected synced local folder, or delegated Graph device sign-in. Read-only metadata access. Local folder verification is not cloud sync verification.
+- SharePoint: existing host cloud connector, selected synced local folder, or delegated Graph device sign-in. The host separately uploads and checks the workspace document. Local folder verification is not cloud sync verification.
 - Computer History: host plugin provides status; Persona verifies local paths and metadata. Import selected evidence as proposals. No recorder configuration changes and no bulk raw-event ingestion.
 - Dot: scoped brief plus expiring challenge and receipt. Reader identity is unverified. The host uploads a scoped document to the selected cloud folder and verifies its readback before giving Dot the cloud URL. It is not a public Dot OAuth connector.
 - Site: a deterministic template projection saved after relevant CLI changes. Only project name, room, status, outcome and explicitly configured coworker links appear. Notes, next actions, source links, activity, tokens and evidence do not.

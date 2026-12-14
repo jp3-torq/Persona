@@ -2,7 +2,7 @@
 
 A private system that works with you, behind the scenes.
 
-Persona lives in your existing assistant. It learns about your jobs and projects through a guided conversation, stores your work locally, connects selected sources, and maintains an optional custom site showing your work and coworkers’ profile links. **There is no separate Persona app or setup dashboard.**
+Persona lives in your existing assistant. It learns about your jobs and projects through a guided conversation, keeps a Dot-readable workspace in your private SharePoint or OneDrive folder, connects selected sources, and maintains an optional custom site showing your work and coworkers’ profile links. **There is no separate Persona app or setup dashboard.**
 
 ## Start with your assistant
 
@@ -20,7 +20,7 @@ You can also use GitHub’s **Code → Download ZIP**, extract it, and open the 
 
 From this checkout, give your assistant this instruction:
 
-> Read `assistant/SKILL.md` and help me set up Persona. Interview me about my jobs, responsibilities, and projects in short steps. Reuse what I have already told you. Explain how to connect my SharePoint files, Dot, and Computer History, and test each connection I choose. Keep my records private. Then help me choose what to show on my own custom work site and which coworkers' profiles to include. Do not publish anything or enable monitoring without my request.
+> Read `assistant/SKILL.md` and help me set up Persona. Start with my private cloud folder and verify Persona.json. Interview me about my jobs, responsibilities, and projects in short steps. Reuse what I have already told you. Explain how to connect my SharePoint files, Dot, and Computer History, and test each connection I choose. Keep my records private. Then help me choose what to show on my own custom work site and which coworkers' profiles to include. Do not publish anything or enable monitoring without my request.
 
 The assistant can use the skill from the checkout. Installing it into an agent's skill directory is optional and depends on that host. A cloud-only assistant requires a supported local-computer connection or a user relay; the package does not grant computer access.
 
@@ -45,7 +45,7 @@ Setup resumes from its saved checklist. `setup-flow status` gives the next quest
 
 ## Private storage and work management
 
-The new system stores records in `~/.persona`, outside this repository. Use `--home /absolute/private/path` before a command for another workspace. Files are unencrypted and owner-only; use separate OS accounts for different people. Room labels organize work and are not access controls.
+The assistant maintains `Persona.json` in your selected cloud folder. It includes profile, roles, rooms and project summaries. Dot can read it through SharePoint and propose updates. The assistant uploads and verifies changes during sessions. There is no continuous sync. The terminal interview alone is local. Persona keeps its working copy and private records in `~/.persona`, outside this repository. Use `--home /absolute/private/path` before a command for another workspace. Files are unencrypted and owner-only; use separate OS accounts for different people. Room labels organize work and are not access controls.
 
 ```sh
 python3 persona.py setup-flow status
