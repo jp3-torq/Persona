@@ -1,38 +1,134 @@
 # Persona
-A system that works with you
 
-## V1
+A private system that works with you, behind the scenes.
 
-A local command-line starter for keeping a profile, notes and commitments. Use Python 3.9 or newer with SQLite. No third-party dependencies or account required. Run these commands from the extracted folder in a macOS or Linux terminal.
+Persona lives in your existing assistant. It learns about your jobs and projects through a guided conversation, stores your work locally, connects selected sources, and maintains an optional custom site showing your work and coworkers’ profile links. **There is no separate Persona app or setup dashboard.**
 
-## First run
+## Start with your assistant
 
-```sh
-python3 initialize.py
-python3 tasks.py init
-python3 today.py
-```
+Requirements: Python 3.9+ on macOS or Linux; an assistant that can read this checkout and run local commands. No Python packages are required. Connections require your own accounts and permissions.
 
-Enter a name. Role, goal and working preferences are optional. Repeat setup preserves your saved profile. Your profile, vault folders and task database live in `~/.personal-system`. Back up that folder separately. The files are unencrypted. Avoid secrets and sensitive material in shell history. Use separate OS accounts for different people. Scope filters organize tasks and provide no access control.
-
-## Try a commitment
+Clone your own copy, then open the Persona folder in an assistant that can work with local files:
 
 ```sh
-python3 tasks.py add --request-id garden-1 --title "Plant herbs" \
-  --objective "Start a kitchen garden" --scope personal \
-  --source manual --next-action "Choose two herbs"
-python3 today.py
-python3 tasks.py list --unfinished --scope personal
+git clone https://github.com/jp3-torq/Persona.git
+cd Persona
+python3 persona.py setup-flow status
 ```
 
-Use a new request ID for each distinct task. Copy the task ID and current version from the listing to record completion. Replace the sample values with your actual result and evidence.
+You can also use GitHub’s **Code → Download ZIP**, extract it, and open the extracted folder. Each person uses their own private workspace and account connections; no example account is shared.
+
+From this checkout, give your assistant this instruction:
+
+> Read `assistant/SKILL.md` and help me set up Persona. Interview me about my jobs, responsibilities, and projects in short steps. Reuse what I have already told you. Explain how to connect my SharePoint files, Dot, and Computer History, and test each connection I choose. Keep my records private. Then help me choose what to show on my own custom work site and which coworkers' profiles to include. Do not publish anything or enable monitoring without my request.
+
+The assistant can use the skill from the checkout. Installing it into an agent's skill directory is optional and depends on that host. A cloud-only assistant requires a supported local-computer connection or a user relay; the package does not grant computer access.
+
+For a terminal fallback:
 
 ```sh
-python3 tasks.py update TASK_ID --expected-version 1 --state done \
-  --result "Planted herbs" --evidence "Basil and mint in window pots"
-python3 tasks.py events --scope personal
+python3 persona.py interview
 ```
 
-The daily view reads one scope and suggests a note path. Create the Markdown note yourself if useful. No background jobs run. To use a separate data folder, pass the same absolute directory to initialize.py and today.py with --home, and use `tasks.py --db /path/to/folder/tasks.sqlite3 init` with that same --db option before each task command.
+Answers are saved between interview steps. The assistant then guides the connection checks and site choices. The fallback doesn't pretend to authenticate external services.
 
-Run checks with `python3 -B -m unittest discover` from this folder.
+## What setup covers
+
+1. Your name, role, goals, preferences, and context boundaries.
+2. Your jobs and ongoing responsibilities.
+3. Your projects: outcomes, status, next actions, owners, dates, and sources.
+4. SharePoint, Dot, and Computer History: what each can do, the exact scope you choose, and what has actually been verified.
+5. Your optional custom site: selected work and explicitly supplied coworker profile links.
+6. A readback of saved configuration, connection gaps, and where everything lives.
+
+Setup resumes from its saved checklist. `setup-flow status` gives the next question and existing evidence. An explicit `setup-flow defer --step STEP --reason REASON --revision N` records the person’s choice to postpone a step; it never marks that connection verified. A final readback records the current configuration and is invalidated when it changes. Dot uses only a cloud SharePoint handoff, never access to the person’s computer. See [the assistant workflow](assistant/SKILL.md), [connection instructions](docs/CONNECTIONS.md), and [architecture](docs/ARCHITECTURE.md).
+
+## Private storage and work management
+
+The new system stores records in `~/.persona`, outside this repository. Use `--home /absolute/private/path` before a command for another workspace. Files are unencrypted and owner-only; use separate OS accounts for different people. Room labels organize work and are not access controls.
+
+```sh
+python3 persona.py setup-flow status
+python3 persona.py status
+python3 persona.py projects list
+python3 persona.py inbox --decision pending
+python3 persona.py schema
+```
+
+The assistant creates/updates records with JSON input files stored outside Git. `status` returns the current revision; use that exact revision to avoid overwriting another change.
+
+```sh
+python3 persona.py job add --input /private/path/role.json --revision 0
+python3 persona.py project add --input /private/path/project.json --revision 1
+python3 persona.py project update --id PROJECT_ID --input /private/path/changes.json --revision 2
+```
+
+Example project input (use your own values):
+
+```json
+{
+  "name": "Website refresh",
+  "room": "Work",
+  "outcome": "A clearer, more accessible website",
+  "status": "planned",
+  "next_action": "Review the existing pages"
+}
+```
+
+IDs remain stable. A completed project requires `result` and `evidence`. External observations enter an inbox and do not automatically change project status. The assistant maintains records; no background process is installed.
+
+## Your custom site
+
+The site is the only visual surface. Customize [web/site.html](web/site.html), or supply your own HTML template using its named placeholders. The assistant can tailor it to your style without changing the private system.
+
+```sh
+python3 persona.py site build --project PROJECT_ID
+python3 persona.py site serve
+```
+
+`serve` opens an authenticated, loopback-only local preview. It is not reachable from coworkers' computers and is not a hosted deployment. Repeated `--project` arguments select more projects. Selected records are refreshed after assistant/CLI changes; reload the site to see them. A standalone HTML export is also generated in the private workspace.
+
+To include coworkers, explicitly supply a private JSON list of names, optional roles, and HTTPS profile URLs:
+
+```json
+[{"name":"Morgan","role":"Research","url":"https://example.com/morgan"}]
+```
+
+```sh
+python3 persona.py site build --coworkers /private/path/coworkers.json
+```
+
+Only selected project names, rooms, statuses, outcomes, and supplied coworker links appear. Private notes, next actions, source links, evidence, raw activity, and credentials are excluded. Coworker links are not a live employee directory or presence system. Sharing the site requires a separately chosen host and audience.
+
+## Back up and restore
+
+```sh
+python3 persona.py backup --output /private/backup/persona-backup.json
+python3 persona.py --home /absolute/new/private/workspace restore --input /private/backup/persona-backup.json
+```
+
+JSON backups support up to 64 MB and 100,000 records per history table; larger workspaces require an offline filesystem backup. A backup includes all office records and site selection, not provider tokens, original source files, the old V1 task ledger, or custom template files. Restore only into a new empty office. Reconnect providers afterward and reapply a custom site template if needed. Backups are private; never commit them.
+
+## Existing V1 starter
+
+The original `initialize.py`, `tasks.py`, and `today.py` commands remain available with their original `~/.personal-system` default. They are not automatically migrated. If that profile already exists, launching Persona with `--home ~/.personal-system` reads its profile without overwriting its task ledger. Use the assistant to decide which commitments belong in the project registry.
+
+## Verification and limits
+
+```sh
+python3 -B -m unittest discover
+```
+
+The package tests use synthetic workspaces and mocked Microsoft responses. They cover durable records, revision conflicts, reviewed updates, connector state, private site projection, and local server boundaries. They do not establish live Dot, Computer History, or SharePoint acceptance for a user. Complete those checks during that person's setup.
+
+Installing the package does not publish a Git release, host a site, connect an account, enable recording, send messages, or create scheduled monitoring. A separate user-authorized pilot verified a cloud handoff and selected connector access; its private data is excluded from the package. Review the source and release terms before redistributing; no new license is assumed.
+
+## Build a review package
+
+```sh
+python3 -B release_package.py build --name persona-review.zip
+python3 -B release_package.py verify output/persona-review.zip
+python3 -B release_package.py self-test output/persona-review.zip
+```
+
+The allowlist includes only reusable source, documentation, templates, and tests. Private workspaces, archived experiments, credentials, Git history and generated sites are excluded. Self-test extracts the exact archive under an isolated temporary home and exercises the CLI and full test suite. The result is a local review candidate; license and publication decisions remain separate.
